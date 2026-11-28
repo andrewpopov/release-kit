@@ -17,6 +17,13 @@ CHANGELOG entry.
 
 ---
 
+## 0.8.0
+
+- Publish a deployed release's notes to Cairn with publishReleaseNotesToCairn
+  `publishReleaseNotesToCairn` signs and posts the current version's release notes to Cairn's release-notes webhook and returns the page URL, so a deploy can pass it to `announceReleaseToDiscord` as `releaseUrl`. It never throws: a missing secret, a build error, a timeout or a rejection returns a status and a logged reason. `buildDeployedReleaseArtifact` and `deriveCairnReleaseNotesSecret` are exported alongside it.
+- Resolve @andrewpopov dependencies from the fleet registry
+  Installs now resolve `@andrewpopov` dependencies from the fleet registry at `https://npm.tail615381.ts.net/` through a committed `.npmrc`, pinned to the same exact versions as before, instead of from `github:andrewpopov/<kit>#<tag>` git refs. There is no behaviour change.
+
 ## 0.7.1
 
 - Packages installed from git no longer trigger a full dependency install

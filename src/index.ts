@@ -104,6 +104,20 @@ export type {
 } from './publish';
 
 export {
+  buildDeployedReleaseArtifact,
+  publishReleaseNotesToCairn,
+  deriveCairnReleaseNotesSecret,
+  DEFAULT_CAIRN_RELEASE_NOTES_ENDPOINT,
+} from './cairn-publish';
+export type {
+  CairnReleaseNotesStatus,
+  CairnReleaseNotesResult,
+  CairnFetchResponse,
+  CairnFetch,
+  PublishReleaseNotesToCairnOptions,
+} from './cairn-publish';
+
+export {
   classifyReleaseHygiene,
   collectChangedFiles,
   checkReleaseHygiene,
