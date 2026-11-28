@@ -228,6 +228,36 @@ consumer with a custom (non-npm) manifest adapter and no `package.json` at
 the root can still produce a valid artifact. `npmPackage()` implements
 `readArtifactMetadata` by reading `name`/`repository` off `package.json`.
 
+## Publishing notes to Cairn
+
+`publishReleaseNotesToCairn` sends the deployed version's `ReleaseArtifactV1`
+to Cairn's release-notes webhook and returns the page URL. It never throws:
+a missing secret, a build error, a timeout, a 401/5xx or a 422 rejection comes
+back as a status plus a logged reason, so the Discord announcement still posts.
+
+```ts
+import { publishReleaseNotesToCairn, announceReleaseToDiscord } from '@andrewpopov/release-kit';
+
+// deploy-kit deliveryEvent hook: the event arrives on stdin
+const { revision } = JSON.parse(await readStdin());
+const notes = await publishReleaseNotesToCairn({
+  config,
+  revision,
+  projectId: process.env.CAIRN_PROJECT_ID,
+  secret: process.env.CAIRN_RELEASE_NOTES_SECRET,
+});
+await announceReleaseToDiscord({ /* ... */ releaseUrl: notes.url ?? undefined });
+```
+
+The result is `{ status: 'imported' | 'unchanged' | 'rejected' | 'skipped' | 'failed',
+url: string | null, reason?: string }`: 201 is `imported`, 200 `unchanged`, 422
+`rejected`, and no project id or secret is `skipped` with no network call.
+`secret` is the per-project secret, `hex(HMAC_SHA256(master, 'release-notes:' + projectId))`;
+the helper uses what it is given. `deriveCairnReleaseNotesSecret(master, projectId)`
+computes it for operators and tests. `buildDeployedReleaseArtifact(config, revision)`
+builds the artifact from the current version's release file and archived fragments.
+Options `endpoint`, `fetchImpl`, `log` and `timeoutMs` (default 15000) are overridable.
+
 ## Dated notes and the signed-in app page
 
 Keep full release notes in Git, one dated Markdown file per release. Add

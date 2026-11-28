@@ -23,6 +23,8 @@ export { createAnthropicReleaseSummaryGenerator } from './anthropic';
 export type { AnthropicFetchResponse, AnthropicFetch, AnthropicReleaseSummaryOptions, } from './anthropic';
 export { resolveVersion, nextVersion, getGitShortSha, bumpVersion, listReleaseSummaries, updatePatchNotesIndex, publishRelease, validateReleaseState, cutRelease, createReleaseArtifactV1, } from './publish';
 export type { BumpVersionOptions, BumpVersionResult, PublishReleaseOptions, PublishReleaseResult, ValidateReleaseStateResult, CutReleaseOptions, CutReleaseResult, ReleaseArtifactV1, } from './publish';
+export { buildDeployedReleaseArtifact, publishReleaseNotesToCairn, deriveCairnReleaseNotesSecret, DEFAULT_CAIRN_RELEASE_NOTES_ENDPOINT, } from './cairn-publish';
+export type { CairnReleaseNotesStatus, CairnReleaseNotesResult, CairnFetchResponse, CairnFetch, PublishReleaseNotesToCairnOptions, } from './cairn-publish';
 export { classifyReleaseHygiene, collectChangedFiles, checkReleaseHygiene, isPatchNoteArtifact, isReleaseRelevantFile, HygieneGitError, } from './hygiene';
 export type { HygieneResult, CheckReleaseHygieneOptions, HygieneGitFailureKind } from './hygiene';
 export { run as runCli, parseArgs as parseCliArgs } from './cli';
