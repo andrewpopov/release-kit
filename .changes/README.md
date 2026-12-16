@@ -14,7 +14,7 @@ Each user-facing change gets its own markdown fragment under
 
 ```markdown
 ---
-kind: changed
+change: changed
 summary: One-line, user-facing summary of the change
 ---
 
@@ -22,8 +22,8 @@ A short paragraph describing the change in more detail. This becomes the
 bullet body under the compiled CHANGELOG entry.
 ```
 
-`kind` must be one of the kinds declared in `release-kit.config.js`:
-`breaking`, `added`, `changed`, `fixed`, `security`. The kind controls bullet
+`change` must be one of the kinds declared in `release-kit.config.js`:
+`breaking`, `added`, `changed`, `fixed`, `security`. That value controls bullet
 ordering within a release (this package's CHANGELOG is flat, not grouped by
 heading).
 

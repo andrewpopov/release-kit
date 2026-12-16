@@ -121,14 +121,21 @@ function validateFragmentContent(config, content) {
     }
     return issues;
 }
+/** The fragment's change id: `change:` wins when the key is present (even empty), else the legacy `kind:`. */
+function fragmentChange(meta) {
+    if (Object.prototype.hasOwnProperty.call(meta, 'change')) {
+        return String(meta.change || '').trim();
+    }
+    return String(meta.kind || '').trim();
+}
 function parseFragment(filePath, rootDir, config) {
     const relativePath = node_path_1.default.relative(rootDir, filePath);
     const { meta, body } = parseFrontMatter(node_fs_1.default.readFileSync(filePath, 'utf8'), relativePath);
-    const kind = String(meta.kind || '').trim();
+    const kind = fragmentChange(meta);
     const summary = extractSummary(meta);
     const validKindIds = kindIds(config.kinds);
     if (!validKindIds.has(kind)) {
-        throw new Error(`${relativePath} has kind "${kind}". Expected one of: ${[...validKindIds].join(', ')}.`);
+        throw new Error(`${relativePath} has change "${kind}". Expected one of: ${[...validKindIds].join(', ')}.`);
     }
     if (!summary) {
         throw new Error(`${relativePath} is missing a summary.`);
@@ -174,7 +181,7 @@ function writeNewFragment(config, options) {
     const summary = String(options.summary || '').trim();
     const validKindIds = kindIds(config.kinds);
     if (!validKindIds.has(kind)) {
-        throw new Error(`Unknown kind "${kind}". Expected one of: ${[...validKindIds].join(', ')}.`);
+        throw new Error(`Unknown change "${kind}". Expected one of: ${[...validKindIds].join(', ')}.`);
     }
     if (!slug) {
         throw new Error('Missing --slug for the new patch-note fragment.');
@@ -187,6 +194,6 @@ function writeNewFragment(config, options) {
     if (node_fs_1.default.existsSync(filePath)) {
         throw new Error(`${node_path_1.default.relative(rootDir, filePath)} already exists.`);
     }
-    node_fs_1.default.writeFileSync(filePath, ['---', `kind: ${kind}`, `summary: ${summary}`, '---', '', config.fragmentBodyPlaceholder, ''].join('\n'), 'utf8');
+    node_fs_1.default.writeFileSync(filePath, ['---', `change: ${kind}`, `summary: ${summary}`, '---', '', config.fragmentBodyPlaceholder, ''].join('\n'), 'utf8');
     return filePath;
 }
