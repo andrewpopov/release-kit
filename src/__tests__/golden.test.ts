@@ -15,6 +15,12 @@
 // package), so the parity check is HERMETIC: it needs no external checkout,
 // runs in CI, and never goes circular now that the live rouge scripts are thin
 // wrappers over release-kit. Re-freeze only to intentionally re-baseline.
+//
+// One normalized difference: the frozen rouge scripts write the fragment key
+// line as `kind:` and release-kit writes `change:`. `withLegacyKey` maps the
+// kit's fragment files back before the byte comparison; `note x3` and `cut`
+// assert the `change:` form itself, so the helper cannot hide a writer
+// regression.
 
 import { describe, expect, test, beforeAll } from 'vitest';
 import fs from 'node:fs';
@@ -96,6 +102,15 @@ function listFilesRecursive(root: string): string[] {
   return result.sort((a, b) => a.localeCompare(b));
 }
 
+/** Maps the key line of a fragment file (unreleased or archived) to the legacy `kind:`; every other file is returned unchanged. */
+function withLegacyKey(relFile: string, content: string): string {
+  const normalized = relFile.split(path.sep).join('/');
+  const isFragment =
+    normalized.endsWith('.md') &&
+    (normalized.includes('patch-notes/unreleased/') || normalized.includes('patch-notes/archive/'));
+  return isFragment ? content.replace(/^---\nchange: /, '---\nkind: ') : content;
+}
+
 /** Asserts every file under `relPaths` (files or directories) is byte-identical between the two roots. */
 function assertTreesIdentical(rougeDir: string, kitDir: string, relPaths: string[]): void {
   for (const relPath of relPaths) {
@@ -111,12 +126,15 @@ function assertTreesIdentical(rougeDir: string, kitDir: string, relPaths: string
       for (const file of rougeFiles) {
         const rougeContent = fs.readFileSync(path.join(rougePath, file), 'utf8');
         const kitContent = fs.readFileSync(path.join(kitPath, file), 'utf8');
-        expect(kitContent, `${relPath}/${file} must be byte-identical`).toBe(rougeContent);
+        expect(
+          withLegacyKey(path.join(relPath, file), kitContent),
+          `${relPath}/${file} must be byte-identical`,
+        ).toBe(rougeContent);
       }
     } else {
       const rougeContent = fs.readFileSync(rougePath, 'utf8');
       const kitContent = fs.readFileSync(kitPath, 'utf8');
-      expect(kitContent, `${relPath} must be byte-identical`).toBe(rougeContent);
+      expect(withLegacyKey(relPath, kitContent), `${relPath} must be byte-identical`).toBe(rougeContent);
     }
   }
 }
@@ -207,6 +225,14 @@ describe('golden parity: release-kit vs rouge real scripts', { timeout: 30_000 }
       expect(kitResult.thrown).toBe(rougeResult.thrown);
     }
 
+    // The writer's key differs from rouge's by exactly the key line.
+    for (const [kind, slug] of fragments) {
+      const rougeText = fs.readFileSync(path.join(rougeDir, 'docs', 'patch-notes', 'unreleased', `${kind}-${slug}.md`), 'utf8');
+      const kitText = fs.readFileSync(path.join(kitDir, 'docs', 'patch-notes', 'unreleased', `${kind}-${slug}.md`), 'utf8');
+      expect(rougeText).toMatch(/^---\nkind: /);
+      expect(kitText).toBe(rougeText.replace(/^---\nkind: /, '---\nchange: '));
+    }
+
     // The fragment BODIES are placeholder text (rouge's --new writes a fixed
     // placeholder) — overwrite each with a real body so the release note
     // renders non-trivial content, identically on both sides.
@@ -262,6 +288,11 @@ describe('golden parity: release-kit vs rouge real scripts', { timeout: 30_000 }
   });
 
   test('cut: stdout, release file, archive, index, package.json/lock all byte-identical', () => {
+    const unreleasedDir = path.join(kitDir, 'docs', 'patch-notes', 'unreleased');
+    const unreleasedBefore = new Map(
+      fs.readdirSync(unreleasedDir).map((fileName) => [fileName, fs.readFileSync(path.join(unreleasedDir, fileName), 'utf8')]),
+    );
+    expect(unreleasedBefore.size).toBe(3);
     const rougeResult = runRouge(cutRelease, ['--date', '2026-07-04', '--commit', 'abc1234', '--root', rougeDir]);
     const kitResult = runKit(['cut', '--date', '2026-07-04', '--commit', 'abc1234']);
     expect(kitResult.stdout).toBe(rougeResult.stdout);
@@ -269,6 +300,13 @@ describe('golden parity: release-kit vs rouge real scripts', { timeout: 30_000 }
     expect(kitResult.code).toBe(rougeResult.code);
     expect(kitResult.thrown).toBe(rougeResult.thrown);
     assertTreesIdentical(rougeDir, kitDir, TREE_PATHS);
+    const archiveRoot = path.join(kitDir, 'docs', 'patch-notes', 'archive');
+    const [archivedVersion] = fs.readdirSync(archiveRoot);
+    for (const [fileName, before] of unreleasedBefore) {
+      const archived = fs.readFileSync(path.join(archiveRoot, archivedVersion, fileName), 'utf8');
+      expect(archived).toBe(before);
+      expect(archived.startsWith('---\nchange: ')).toBe(true);
+    }
   });
 
   test('check: post-cut validation stdout is byte-identical', () => {

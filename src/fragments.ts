@@ -139,14 +139,22 @@ export function validateFragmentContent(
   return issues;
 }
 
+/** The fragment's change id: `change:` wins when the key is present (even empty), else the legacy `kind:`. */
+function fragmentChange(meta: Record<string, string>): string {
+  if (Object.prototype.hasOwnProperty.call(meta, 'change')) {
+    return String(meta.change || '').trim();
+  }
+  return String(meta.kind || '').trim();
+}
+
 export function parseFragment(filePath: string, rootDir: string, config: ReleaseKitConfig): Fragment {
   const relativePath = path.relative(rootDir, filePath);
   const { meta, body } = parseFrontMatter(fs.readFileSync(filePath, 'utf8'), relativePath);
-  const kind = String(meta.kind || '').trim();
+  const kind = fragmentChange(meta);
   const summary = extractSummary(meta);
   const validKindIds = kindIds(config.kinds);
   if (!validKindIds.has(kind)) {
-    throw new Error(`${relativePath} has kind "${kind}". Expected one of: ${[...validKindIds].join(', ')}.`);
+    throw new Error(`${relativePath} has change "${kind}". Expected one of: ${[...validKindIds].join(', ')}.`);
   }
   if (!summary) {
     throw new Error(`${relativePath} is missing a summary.`);
@@ -201,7 +209,7 @@ export function writeNewFragment(config: ReleaseKitConfig, options: WriteNewFrag
   const summary = String(options.summary || '').trim();
   const validKindIds = kindIds(config.kinds);
   if (!validKindIds.has(kind)) {
-    throw new Error(`Unknown kind "${kind}". Expected one of: ${[...validKindIds].join(', ')}.`);
+    throw new Error(`Unknown change "${kind}". Expected one of: ${[...validKindIds].join(', ')}.`);
   }
   if (!slug) {
     throw new Error('Missing --slug for the new patch-note fragment.');
@@ -216,7 +224,7 @@ export function writeNewFragment(config: ReleaseKitConfig, options: WriteNewFrag
   }
   fs.writeFileSync(
     filePath,
-    ['---', `kind: ${kind}`, `summary: ${summary}`, '---', '', config.fragmentBodyPlaceholder, ''].join('\n'),
+    ['---', `change: ${kind}`, `summary: ${summary}`, '---', '', config.fragmentBodyPlaceholder, ''].join('\n'),
     'utf8',
   );
   return filePath;

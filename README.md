@@ -144,16 +144,21 @@ missing-history problem, so it always fails closed regardless of this setting.
 
 ```markdown
 ---
-kind: feature
+change: feature
 summary: Town flow polish
 ---
 
 Improved reward pacing after elite fights so the next choice is easier to scan.
 ```
 
-`kind` must be one of `config.kinds[].id`. Fragments live under
-`{notesDir}/unreleased/*.md` (any `.md` file except `README.md` and files
-starting with `_`).
+`change` must be one of `config.kinds[].id`. A fragment written before 0.9.0
+with `kind:` still reads, and `change` wins when both keys are present. The
+built-in commands read the key only from `{notesDir}/unreleased/` (a fragment a
+cut has archived keeps the key it was written with). A consumer calling the
+exported `parseFrontMatter` itself gets the raw keys and must accept `change`
+and the legacy `kind`; `Fragment.kind` from `parseFragment` and
+`collectFragments` is stable. Fragments live under `{notesDir}/unreleased/*.md`
+(any `.md` file except `README.md` and files starting with `_`).
 
 ## Release artifacts
 
