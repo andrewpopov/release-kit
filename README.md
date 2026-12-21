@@ -22,7 +22,7 @@ rationale.
 This package is distributed via GitHub tags (not npm):
 
 ```bash
-npm install github:andrewpopov/release-kit#v0.6.1
+npm install github:andrewpopov/release-kit#v0.9.0
 ```
 
 ## Quick start
@@ -86,7 +86,7 @@ Wire repo scripts around the CLI:
 
 ## CLI
 
-Seven verbs:
+Eight verbs:
 
 ```bash
 release-kit note --kind feature --slug town-flow --summary "Town flow polish"
@@ -96,12 +96,14 @@ release-kit publish [--force] [--allow-empty]  # publish fragments into a releas
 release-kit cut [--force] [--allow-empty]      # bump + publish + validate in one step
 release-kit check                              # validate the current release state
 release-kit hygiene [--base origin/main] [--allow-missing-history]  # fail if release-relevant changes lack a patch note
+release-kit verify-bins [--tarball <path>]     # assert every package.json#bin is executable in the packed tarball
 ```
 
 Common flags: `--root <dir>`, `--version <v>`, `--date <YYYY-MM-DD>`,
 `--commit <sha>`, `--kind`/`--slug`/`--summary` (for `note`), `--base` /
-`--allow-missing-history` (for `hygiene`), `--force`, `--allow-empty`,
-`--help`.
+`--allow-missing-history` (for `hygiene`), `--tarball` (for `verify-bins`),
+`--force`, `--allow-empty`, `--json` (emit the validated `ReleaseArtifactV1` for
+`publish`/`cut`), `--help`.
 
 ## Release hygiene fails CLOSED on a git failure
 
@@ -571,6 +573,126 @@ an injected date/commit), which makes them easy to test in temporary
 directories — see `src/__tests__/` in this repo for examples, including a
 golden-parity test that diffs this package's output against rouge's real,
 unmodified scripts.
+
+## API
+
+One library entry: `require('@andrewpopov/release-kit')` (`main: dist/index.js`, types `dist/index.d.ts`); there is no `exports` map. The `release-kit` bin is `dist/cli.js`. Every name below is exported from that entry. Defaults, thrown messages and side effects for each are in [`docs/reference/library.md`](./docs/reference/library.md).
+
+### Config and paths
+
+- `defineConfig(config: ReleaseKitConfig): ReleaseKitConfig`: identity helper for type inference in `release-kit.config.js`.
+- `resolvePaths(config: Pick<ReleaseKitConfig, 'rootDir' | 'paths'>): ResolvedPaths`: absolute `notesDir`, `unreleasedDir`, `releasesDir`, `archiveDir`, `indexPath`.
+- `notesDirPosix(config, ...segments: string[]): string`: POSIX join of `paths.notesDir` and the segments.
+- `archiveDirPosix(config): string`: POSIX path of the archive directory.
+- `releaseLinkPath(config, releaseFileName: string): string`: relative link from the index file to a release file.
+- `renderTitle(config, version: string): string`: `titleTemplate` with `{productName}` and `{version}` filled.
+- `titleRegExp(config): RegExp`: start-anchored regex parsing what `renderTitle` writes; `{version}` is the capture group.
+- `applyTemplate(template: string, vars: Record<string, string>): string`: `{key}` substitution.
+
+### Version strategies and manifest
+
+- `alphaSemver(options?: AlphaSemverOptions): VersionStrategy`: `X.Y.Z-alpha.N`, bumps only `N`.
+- `stableSemver(options?: StableSemverOptions): VersionStrategy`: `X.Y.Z`, bump from the fragments' highest kind, patch by default.
+- `ALPHA_VERSION_RE`, `STABLE_VERSION_RE`: the two version regexes.
+- `DEFAULT_KIND_BUMP`: `breaking` is `major`, `added` is `minor`; other ids are `patch`.
+- `resolveBumpLevel(fragmentKindIds: string[], kinds: ReleaseKindDef[]): BumpLevel`: highest level, `patch` when empty; throws on an unknown declared level.
+- `npmPackage(options?: NpmPackageOptions): VersionManifestAdapter`: reads and writes `package.json` and an optional `package-lock.json`.
+
+### Fragments and rendering
+
+- `parseFrontMatter(source: string, filePath?: string): ParsedFrontMatter`: flat `key: value` front matter; throws without a leading `---` block.
+- `slugify(value): string`: lowercase dashed slug, at most 80 characters.
+- `todayIso(now?: Date): string`: `YYYY-MM-DD`.
+- `isFragmentFile(fileName: string): boolean`: `.md`, not `README.md`, not starting with `_`.
+- `parseFragment(filePath, rootDir, config): Fragment`: validates change, summary, body; throws naming the file.
+- `collectFragments(config): Fragment[]`: every unreleased fragment in configured kind order.
+- `normalizeFragmentBody(body): string`: one-line text as rendered in notes.
+- `writeNewFragment(config, options: WriteNewFragmentOptions): string`: scaffolds `<kind>-<slug>.md`, returns its path.
+- `renderReleaseNote(config, options: RenderReleaseNoteOptions): string`: the markdown note for a version.
+- `parseReleaseSummary(config, filePath: string): ReleaseSummary`: reads a published note's header.
+- `renderPatchNotesIndex(config, releases: ReleaseSummary[], version: string): string`: the index file text.
+- `summarizeReleaseWork(config, fragments: Fragment[]): ReleaseWorkSummary`: fragments grouped by kind for dashboards and notifications.
+
+### Notes targets
+
+- `patchNotesDirTarget(): ReleaseNotesTarget`: default; `releases/<version>.md` plus a generated index.
+- `changelogTarget(options?: ChangelogTargetOptions): ReleaseNotesTarget`: one `CHANGELOG.md` with `## <version>` sections.
+- `datedNotesTarget(repository: string): ReleaseNotesTarget`: dated, Git-reviewed files for the signed-in app page.
+
+### Publish, cut and validate
+
+- `resolveVersion(config, explicitVersion?): string`: explicit or current manifest version.
+- `nextVersion(config, explicitVersion?): string`: explicit or the strategy's next version.
+- `getGitShortSha(rootDir: string): string`: short HEAD sha, `""` if git fails.
+- `bumpVersion(config, options?: BumpVersionOptions): BumpVersionResult`: writes the manifest version.
+- `listReleaseSummaries(config): ReleaseSummary[]`: published notes, newest first.
+- `updatePatchNotesIndex(config, version: string): void`: regenerates the index file.
+- `publishRelease(config, options?: PublishReleaseOptions): PublishReleaseResult`: writes the notes and archives fragments.
+- `validateReleaseState(config, explicitVersion?): ValidateReleaseStateResult`: `{ ok, errors, version }`.
+- `cutRelease(config, options?: CutReleaseOptions): CutReleaseResult`: bump, publish, validate; rolls back on failure.
+- `createReleaseArtifactV1(config, result: PublishReleaseResult, commit?: string): ReleaseArtifactV1`: transport-neutral release descriptor; validates first.
+
+### Dated release notes
+
+- `RELEASE_SUMMARY_MAX_CHARACTERS`: 360.
+- `validateReleaseNotesRecord(value: unknown): ReleaseNotesRecord`: schema check; throws on a bad record.
+- `readDatedReleaseNotes(options: ReleaseNotesFiles): ReleaseNotesRecord[]`: all dated notes, newest first.
+- `createFileReleaseNotesReader(options: ReleaseNotesFiles): ReleaseNotesReader`: paged `get` and `list` over those files.
+- `writeDatedReleaseNotes(directory: string, input: ReleaseNotesRecord): string`: writes one file, refuses different content for an existing id.
+- `releaseNotesUrl(baseUrl: string, id: string): string`: stable link for a note id.
+- `buildReleaseNotification(record: ReleaseNotesRecord, notesBaseUrl: string): ReleaseNotification`: title, bounded summary, link.
+- `announceDatedReleaseToDiscord(options): Promise<{ posted: boolean; reason?: string; url?: string }>`: posts the newest dated note once; needs `config.history` and env `DISCORD_RELEASE_WEBHOOK`.
+
+### Announcements
+
+- `buildAiReleaseSummaryPrompt(config, work, { version, audience?, maxCharacters? }): AiReleaseSummaryRequest`: the model request.
+- `generateAiReleaseSummary(config, work, options: GenerateAiReleaseSummaryOptions): Promise<string>`: calls the injected generator; throws on an empty reply.
+- `buildDiscordReleasePayload(config, work, options: BuildDiscordReleasePayloadOptions): DiscordReleasePayload`: one embed, mentions disabled.
+- `postReleaseToDiscord(options: PostReleaseToDiscordOptions): Promise<void>`: POSTs to an HTTPS discord.com webhook; throws on a non-OK reply.
+- `announceReleaseToDiscord(options: AnnounceReleaseToDiscordOptions): Promise<ReleaseAnnouncementResult>`: summarize, post, record; skips an already announced version.
+- `resolveAnnouncementStatePath(config, options?): AnnouncementStatePathResolution`: where the announce-once ledger lives.
+- `readAnnouncedVersions(statePath: string): AnnouncedVersionsFile`: never throws; empty on any problem.
+- `hasAnnouncedVersion(statePath, version, product?): boolean`: ledger lookup.
+- `recordAnnouncedVersion(statePath, version, product?): void`: atomic write; warns and swallows a failure.
+- `createAnthropicReleaseSummaryGenerator(options?: AnthropicReleaseSummaryOptions): AiReleaseSummaryGenerator`: Messages API transport, default model `claude-haiku-4-5`.
+- `buildDeployedReleaseArtifact(config, revision: string): ReleaseArtifactV1`: artifact for the deployed revision.
+- `deriveCairnReleaseNotesSecret(master: string, projectId: string): string`: per-project HMAC secret.
+- `publishReleaseNotesToCairn(options: PublishReleaseNotesToCairnOptions): Promise<CairnReleaseNotesResult>`: signed POST; never throws.
+- `DEFAULT_CAIRN_RELEASE_NOTES_ENDPOINT`: the default Cairn webhook URL.
+
+### Hygiene
+
+- `classifyReleaseHygiene(config, changedFiles: string[]): HygieneResult`: pure classification.
+- `collectChangedFiles(rootDir: string, baseRef: string): string[]`: git diff set; throws `HygieneGitError`.
+- `checkReleaseHygiene(config, options?: CheckReleaseHygieneOptions): HygieneResult`: collect and classify; fails closed.
+- `isPatchNoteArtifact(config, filePath: string): boolean`: whether a path is a fragment, release note or archived fragment.
+- `isReleaseRelevantFile(config, filePath: string): boolean`: whether a path needs a patch note.
+- `HygieneGitError`: error class with `kind: HygieneGitFailureKind`.
+
+### CLI and packaging
+
+- `runCli(argv?, stdout?, stderr?, options?: CliRunOptions): number`: runs a verb, returns the exit code.
+- `parseCliArgs(argv: string[])`: parses flags; throws `Unknown argument: <arg>`.
+- `verifyPackedBins(options?: VerifyPackedBinsOptions): VerifyPackedBinsResult`: every `bin` executable in the packed tarball.
+- `formatPackedBinFailures(result: VerifyPackedBinsResult): string`: human report, `''` when ok.
+
+### Types
+
+Release history: `ReleaseNotesRecord` one dated release; `ReleaseNotesPage` a page of records; `ReleaseNotesReader` `get` and `list` interface; `ReleaseNotesFiles` directory, repository and product; `ReleaseNotification` title, summary, url.
+Config: `ReleaseKitConfig` the whole policy object; `ReleaseKitPaths` notes dir, index path, ledger path; `ReleaseKindDef` a kind id, heading, optional bump; `HygieneConfig` hygiene lists and commands; `ResolvedPaths` absolute directories.
+Versions: `VersionStrategy` the pluggable policy; `AlphaSemverOptions`, `StableSemverOptions` label options; `BumpLevel` `'major' | 'minor' | 'patch'`; `VersionBumpContext` the bump passed to `next`.
+Manifest: `VersionManifestAdapter` read, write, validate, snapshot, artifact metadata; `NpmPackageOptions` file names; `ArtifactMetadata` product and repository.
+Fragments: `Fragment` a parsed fragment; `ParsedFrontMatter` meta and body; `WriteNewFragmentOptions` kind, slug, summary.
+Rendering: `ReleaseSummary` a published note's header fields; `RenderReleaseNoteOptions` version, date, fragments, commit.
+Targets: `ReleaseNotesTarget` publish, validate, hasVersion, snapshot; `ReleaseNotesPublishContext` what a target publishes; `ChangelogTargetOptions` path, title, grouping.
+Work summary: `ReleaseWorkItem` one change; `ReleaseWorkGroup` a kind's items; `ReleaseWorkSummary` count and groups.
+Announcement: `AiReleaseSummaryRequest` system prompt, input, limit; `AiReleaseSummaryGenerator` async function over it; `GenerateAiReleaseSummaryOptions`; `DiscordEmbedField`; `DiscordReleasePayload`; `BuildDiscordReleasePayloadOptions`; `DiscordFetchResponse`; `DiscordFetch` injectable transport; `PostReleaseToDiscordOptions`; `AnnounceReleaseToDiscordOptions`; `ReleaseAnnouncementResult` posted or skipped; `ReleaseAnnouncementPosted`; `ReleaseAnnouncementSkipped`.
+Ledger: `ResolveAnnouncementStatePathOptions`; `AnnouncementStatePathSource` which rule chose the path; `AnnouncementStatePathResolution` path, durable, source; `AnnouncedVersionEntry`; `AnnouncedVersionsFile`.
+Anthropic: `AnthropicFetchResponse`; `AnthropicFetch` injectable transport; `AnthropicReleaseSummaryOptions`.
+Publish: `BumpVersionOptions`; `BumpVersionResult`; `PublishReleaseOptions`; `PublishReleaseResult`; `ValidateReleaseStateResult`; `CutReleaseOptions`; `CutReleaseResult`; `ReleaseArtifactV1` the release descriptor.
+Cairn: `CairnReleaseNotesStatus` imported, unchanged, rejected, skipped, failed; `CairnReleaseNotesResult`; `CairnFetchResponse`; `CairnFetch` injectable transport; `PublishReleaseNotesToCairnOptions`.
+Hygiene: `HygieneResult` classification plus warnings; `CheckReleaseHygieneOptions`; `HygieneGitFailureKind` the five git failure kinds.
+CLI and bins: `CliRunOptions`; `PackedBinFinding` one bin's verdict; `VerifyPackedBinsResult`; `VerifyPackedBinsOptions`.
 
 ## Scope
 
