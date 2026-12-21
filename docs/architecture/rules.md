@@ -41,6 +41,7 @@ A guard is the test file and the exact title of the test that fails when the rul
 
 12. **`change:` wins over the legacy `kind:` fragment key.** An invalid or empty `change:` throws and never falls back to `kind:`.
     Guard: `src/__tests__/fragment-key.test.ts` "c: change wins over kind in either line order"
+    Also `src/__tests__/fragment-key.test.ts` "d: an invalid change: value throws and does not fall back to kind:" and "e: an empty change: line throws and does not fall back to kind:"
 
 13. **A release artifact describes one release.** With a cumulative target such as `changelogTarget()`, `renderedNotes` and `date` come from the publish result, not from re-parsing the file.
     Guard: `src/__tests__/release-artifact.test.ts` "a changelogTarget() cut against a CHANGELOG with prior versions yields an artifact scoped to only the new release, with a real date"
@@ -50,12 +51,14 @@ A guard is the test file and the exact title of the test that fails when the rul
 
 15. **The announce-once ledger never throws.** Reads degrade to an empty list and a failed write is warned and swallowed.
     Guard: `src/__tests__/announced.test.ts` "never throws when the write target is unwritable"
+    Also `src/__tests__/announced.test.ts` "returns an empty list for a missing file", "returns an empty list for an empty file", "returns an empty list for unparseable JSON" and "degrades junk announced shapes to an empty list without throwing"
 
 16. **The ledger is namespaced by product, and legacy entries still match.** Two products with one version do not suppress each other.
     Guard: `src/__tests__/announced.test.ts` "two products with the same version do not suppress each other"
 
 17. **`installFromGit` rejects npm lifecycle keys.** A `scripts` entry named `prepare`, `build`, `prepack`, `install`, `preinstall` or `postinstall`, or a `workspaces` field, in `package.json` makes npm install dev dependencies in a git dependency, so `release:check` reports each.
     Guard: `src/__tests__/install-from-git.test.ts` "each offending key is reported separately"
+    Also `src/__tests__/install-from-git.test.ts` "a workspaces field fails by name"
 
 18. **Every declared bin is executable in the packed tarball.** A 644 bin fails and the report names the bin and target.
     Guard: `src/__tests__/packed-bins.test.ts` "a 644 bin fails as not-executable and the failure names the bin and target path"
@@ -63,7 +66,7 @@ A guard is the test file and the exact title of the test that fails when the rul
 19. **An invalid kind bump level throws; a prototype key is not a kind.** `resolveBumpLevel` never ranks an inherited `Object.prototype` key as patch.
     Guard: `src/__tests__/version.test.ts` "an inherited Object.prototype key is rejected, not silently ranked as patch"
 
-20. **Index exports are static shorthand and zero runtime dependencies.** `src/index.ts` lists names without renaming so Node ESM sees them in the CommonJS build; `package.json` has no `dependencies`.
+20. **Index exports are static shorthand and zero runtime dependencies.** `src/index.ts` lists static names, with two aliases (`run as runCli`, `parseArgs as parseCliArgs`), so Node ESM sees them in the CommonJS build; `package.json` has no `dependencies`.
     No guard in the test suite. `scripts/verify-pack.mjs` checks ESM named imports from the packed tarball inside `npm run verify`.
 
 21. **Consumers own policy, release-kit owns mechanism.** Paths, kinds, wording, version strategy, manifest adapter and notes target arrive in `ReleaseKitConfig`.
